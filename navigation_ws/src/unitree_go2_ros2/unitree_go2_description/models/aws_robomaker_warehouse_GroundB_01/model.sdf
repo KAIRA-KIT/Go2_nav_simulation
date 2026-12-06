@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<sdf version="1.6">
+  <model name="aws_robomaker_warehouse_GroundB_01">
+    <link name="link">
+      <collision name="collision">
+        <!-- Box matching the original collision mesh: quadruped feet are unstable on triangle meshes -->
+        <pose>0 0 -0.376 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>13.98 20.906 1.0</size>
+          </box>
+        </geometry>
+      </collision>
+      <visual name="visual">
+	    <geometry>
+          <mesh>
+            <uri>file://models/aws_robomaker_warehouse_GroundB_01/meshes/aws_robomaker_warehouse_GroundB_01_visual.DAE</uri>
+          </mesh>
+        </geometry>
+      <meta> <layer> 1 </layer></meta>
+</visual>
+    </link>
+<static>1</static>
+  </model>
+</sdf>

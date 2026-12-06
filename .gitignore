@@ -1,0 +1,20 @@
+# ROS 2 / colcon build artifacts
+navigation_ws/build/
+navigation_ws/install/
+navigation_ws/log/
+
+# Generic colcon layout (in case other workspaces are added)
+**/build/
+**/install/
+**/log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

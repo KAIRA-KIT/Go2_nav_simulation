@@ -1,0 +1,26 @@
+services:
+  ur_mujoco:
+    image: go2_nav_mujoco
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    network_mode: host
+    ipc: host
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+    devices:
+      - /dev/dri:/dev/dri
+    # GPU access for the non-root user: the host's "render" group id
+    # (check with `getent group render`)
+    group_add:
+      - "${RENDER_GID:-992}"
+    entrypoint: zsh
+    stdin_open: true
+    tty: true
+    volumes:
+      - type: bind
+        source: .
+        target: /home/ubuntu/Go2_nav_simulation
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix

@@ -1,0 +1,22 @@
+common:
+  before_commands:
+    - source /opt/ros/jazzy/setup.zsh
+    - source ~/Go2_nav_simulation/navigation_ws/install/setup.zsh
+
+  default_window: simulation
+parameters: {}
+
+windows:
+  - name: simulation
+    layout: tiled
+    splits:
+      - commands:
+          - source /opt/ros/jazzy/setup.zsh
+          - source ~/Go2_nav_simulation/navigation_ws/install/setup.zsh
+          - ros2 launch unitree_go2_sim unitree_go2_launch.py 
+
+  - name: shell
+    layout: tiled
+    splits:
+      - commands:
+        - source /opt/ros/jazzy/setup.zsh
