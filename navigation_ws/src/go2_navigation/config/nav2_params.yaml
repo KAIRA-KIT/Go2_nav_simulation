@@ -1,0 +1,388 @@
+# Nav2 parameters for the simulated Unitree Go2.
+#
+# Based on nav2_bringup/params/nav2_params.yaml (Jazzy). The Go2-specific changes:
+#   - robot_base_frame is base_footprint everywhere (the EKFs publish
+#     odom -> base_footprint -> base_link)
+#   - rectangular footprint instead of a robot radius
+#   - turn, then walk forward: the Rotation Shim controller turns the robot on
+#     the spot until it faces along the path (within 45 deg), then MPPI follows
+#     the path with a DiffDrive model (forward/backward and turning, no
+#     strafing). In a sim test on the same 3 m legs, free strafing reached
+#     goals faster (16.7 s vs 26.2 s on average for a forward-preferring
+#     setup), with the same leg-odometry error. For omnidirectional motion
+#     instead: plugin nav2_mppi_controller::MPPIController, motion_model Omni,
+#     vy_max 0.25, vy_std 0.2, and velocity_smoother y limits of 0.25
+#   - velocity and acceleration limits match CHAMP's gait.yaml
+#     (max_linear_velocity_x 0.3, max_angular_velocity_z 0.5); asking for more
+#     makes the robot stumble
+#   - both costmaps use /scan, the 2D slice of the Velodyne cloud, with
+#     inf_is_valid so every beam clears the space it passes through. A voxel
+#     layer on the raw 3D cloud could not clear low cells (floor hits are
+#     filtered out, the upper rings pass overhead), so leg-odometry slip and TF
+#     lag smeared obstacles into walls around the robot
+#   - lighter than the defaults: MPPI samples 1000 trajectories at 10 Hz, and
+#     only the servers the default behavior trees use are launched (see
+#     navigation.launch.py)
+#   - transform tolerances of 0.5 s: on a loaded machine TF can lag the sensors
+#     by ~0.4 s
+#
+# Nav2 publishes geometry_msgs/Twist on /cmd_vel (enable_stamped_cmd_vel defaults
+# to false on Jazzy), which is what CHAMP's quadruped_controller subscribes to.
+
+amcl:
+  ros__parameters:
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+    alpha5: 0.2                 # used by the omni model: strafe noise
+    base_frame_id: "base_footprint"
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+    do_beamskip: false
+    global_frame_id: "map"
+    lambda_short: 0.1
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 20.0
+    laser_min_range: 0.5        # Velodyne minimum range
+    laser_model_type: "likelihood_field"
+    max_beams: 60
+    max_particles: 2000
+    min_particles: 500
+    odom_frame_id: "odom"
+    pf_err: 0.05
+    pf_z: 0.99
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    resample_interval: 1
+    robot_model_type: "nav2_amcl::OmniMotionModel"
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    tf_broadcast: true
+    transform_tolerance: 1.0
+    update_min_a: 0.2
+    update_min_d: 0.25
+    z_hit: 0.5
+    z_max: 0.05
+    z_rand: 0.5
+    z_short: 0.05
+    scan_topic: scan
+    # The robot spawns at the world origin, which is also where mapping started,
+    # so start localized there. Re-set it with "2D Pose Estimate" in RViz if needed.
+    set_initial_pose: true
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
+
+bt_navigator:
+  ros__parameters:
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    error_code_names:
+      - compute_path_error_code
+      - follow_path_error_code
+
+controller_server:
+  ros__parameters:
+    controller_frequency: 10.0
+    costmap_update_timeout: 0.30
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001   # no strafing is commanded; keeps small y if ever used
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    use_realtime_priority: false
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3
+      movement_time_allowance: 15.0
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.25
+    FollowPath:
+      # Turn in place toward the path first, then hand over to MPPI
+      plugin: "nav2_rotation_shim_controller::RotationShimController"
+      primary_controller: "nav2_mppi_controller::MPPIController"
+      angular_dist_threshold: 0.785       # turn in place if the path is > 45 deg off
+      angular_disengage_threshold: 0.3    # ... until it is within ~17 deg
+      forward_sampling_distance: 0.5      # path heading is taken 0.5 m ahead
+      rotate_to_heading_angular_vel: 0.5  # CHAMP's max_angular_velocity_z
+      max_angular_accel: 1.5
+      simulate_ahead_time: 1.0            # collision check of the turn
+      rotate_to_goal_heading: true        # final turn to the goal heading in place too
+      # Turn in place only once, at the start of each goal. Without this, the
+      # shim also turned in place mid-path whenever MPPI drifted > 45 deg off,
+      # and next to shelves the 0.7 m body failed the turn's collision check,
+      # so shim and MPPI took turns for ~20 s. Read only at startup
+      rotate_to_heading_once: true
+      # MPPI parameters (the primary controller reads them from this namespace).
+      # 3 s horizon; model_dt must match the 10 Hz control period
+      time_steps: 30
+      model_dt: 0.1
+      batch_size: 1000
+      # Limits from CHAMP's gait.yaml
+      vx_max: 0.3
+      vx_min: -0.2
+      wz_max: 0.5
+      ax_max: 1.0
+      ax_min: -1.0
+      az_max: 1.5
+      vx_std: 0.2
+      wz_std: 0.4
+      iteration_count: 1
+      prune_distance: 1.7
+      transform_tolerance: 0.5
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "DiffDrive"           # forward/backward and turning, no strafing
+      visualize: false               # true publishes /trajectories for RViz, costs CPU
+      regenerate_noises: true
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      critics: [
+        "ConstraintCritic", "CostCritic", "GoalCritic",
+        "GoalAngleCritic", "PathAlignCritic", "PathFollowCritic",
+        "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        near_collision_cost: 253
+        critical_cost: 300.0
+        consider_footprint: true      # the footprint is a rectangle, not a circle
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0
+        trajectory_point_step: 2
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      # Keeps the robot roughly facing along the path (mode 0: forward preference)
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0
+      # No TwirlingCritic: it penalizes turning, which the robot needs to do
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+      transform_tolerance: 0.5
+      rolling_window: true
+      width: 4
+      height: 4
+      resolution: 0.05
+      # Go2 standing: ~0.70 m long, ~0.31 m wide, centered on base_link
+      footprint: "[ [0.35, 0.155], [0.35, -0.155], [-0.35, -0.155], [-0.35, 0.155] ]"
+      footprint_padding: 0.03
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          inf_is_valid: True        # beams with no return clear their full length
+          raytrace_max_range: 4.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 3.5
+          obstacle_min_range: 0.0
+      # Wider and flatter than the defaults so paths keep to the middle of the
+      # aisle, away from shelves the long body cannot turn next to
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.8
+      always_send_full_costmap: True
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint
+      transform_tolerance: 0.5
+      footprint: "[ [0.35, 0.155], [0.35, -0.155], [-0.35, -0.155], [-0.35, 0.155] ]"
+      footprint_padding: 0.03
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          inf_is_valid: True
+          raytrace_max_range: 4.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 3.5
+          obstacle_min_range: 0.0
+      # /map comes from map_server (localization) or slam_toolbox (mapping)
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      # Wider and flatter than the defaults so paths keep to the middle of the
+      # aisle, away from shelves the long body cannot turn next to
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.8
+      always_send_full_costmap: True
+
+map_saver:
+  ros__parameters:
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 20.0
+    planner_plugins: ["GridBased"]
+    costmap_update_timeout: 1.0
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+
+behavior_server:
+  ros__parameters:
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors::AssistedTeleop"
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.5
+    simulate_ahead_time: 2.0
+    # Within CHAMP's max_angular_velocity_z of 0.5
+    max_rotational_vel: 0.5
+    min_rotational_vel: 0.2
+    rotational_acc_lim: 1.5
+
+velocity_smoother:
+  ros__parameters:
+    smoothing_frequency: 20.0
+    stamp_smoothed_velocity_with_smoothing_time: False
+    scale_velocities: False
+    feedback: "OPEN_LOOP"
+    # [x, y, theta], from CHAMP's gait.yaml; no strafing
+    max_velocity: [0.3, 0.0, 0.5]
+    min_velocity: [-0.3, 0.0, -0.5]
+    max_accel: [1.0, 1.0, 1.5]
+    max_decel: [-1.0, -1.0, -1.5]
+    odom_topic: "odom"
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+collision_monitor:
+  ros__parameters:
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_smoothed"
+    cmd_vel_out_topic: "cmd_vel"
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.5
+    source_timeout: 1.0
+    base_shift_correction: True
+    stop_pub_timeout: 2.0
+    polygons: ["FootprintApproach"]
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"
+      footprint_topic: "/local_costmap/published_footprint"
+      time_before_collision: 1.2
+      simulation_time_step: 0.1
+      min_points: 6
+      visualize: False
+      enabled: True
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: "scan"
+      min_height: 0.15
+      max_height: 2.0
+      enabled: True

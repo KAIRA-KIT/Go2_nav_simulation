@@ -18,3 +18,7 @@ __pycache__/
 .idea/
 *.swp
 .DS_Store
+
+# Core dumps from crashed processes (e.g. RViz)
+core
+core.[0-9]*

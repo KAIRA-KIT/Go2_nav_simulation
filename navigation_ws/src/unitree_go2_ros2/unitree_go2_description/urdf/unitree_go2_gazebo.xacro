@@ -117,7 +117,8 @@
             </sensor>
         </gazebo>
 
-        <!-- Camera Plugin-->
+        <!-- Camera Plugin, left out together with camera_link by disable_camera -->
+        <xacro:unless value="$(arg disable_camera)">
         <gazebo reference="camera_link">
             <sensor name="rgb_camera" type="camera">
                 <pose>0 0.0 0 0 0 0</pose>
@@ -139,6 +140,7 @@
                 <topic>rgb_image</topic>
             </sensor>
         </gazebo>
+        </xacro:unless>
 
         <!-- Main body -->
         <gazebo reference="trunk">

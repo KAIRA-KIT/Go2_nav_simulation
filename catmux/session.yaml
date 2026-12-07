@@ -7,13 +7,36 @@ common:
 parameters: {}
 
 windows:
+  # slam_toolbox publishes map -> odom, so the sim's placeholder transform is off.
+  # RViz comes from the nav window instead, with the navigation view.
+  # To keep the simulation close to real time on a laptop, Gazebo runs without
+  # its window, and the sensors navigation does not use (D455, 4D Lidar L1, mono
+  # camera) are left out. Each of them is rendered on every frame. Set
+  # gui:=true or drop a disable_* flag to get them back.
   - name: simulation
     layout: tiled
     splits:
       - commands:
           - source /opt/ros/jazzy/setup.zsh
           - source ~/Go2_nav_simulation/navigation_ws/install/setup.zsh
-          - ros2 launch unitree_go2_sim unitree_go2_launch.py 
+          - ros2 launch unitree_go2_sim unitree_go2_launch.py publish_map_odom_tf:=false rviz:=false gui:=false disable_d455:=true disable_lidar_l1:=true disable_camera:=true
+
+  # Waits until the joint controllers are up (~30 s) and the robot is standing.
+  # To localize on a saved map instead of mapping, replace with:
+  #   ros2 launch go2_navigation localization.launch.py map:=<path to map yaml>
+  - name: slam
+    layout: tiled
+    splits:
+      - commands:
+          - sleep 35
+          - ros2 launch go2_navigation slam.launch.py
+
+  - name: nav
+    layout: tiled
+    splits:
+      - commands:
+          - sleep 40
+          - ros2 launch go2_navigation navigation.launch.py
 
   - name: shell
     layout: tiled

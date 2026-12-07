@@ -3,7 +3,11 @@ footprint_to_odom_ekf:
     frequency: 50.0
     publish_tf: true
     transform_timeout: 0.01
-    transform_time_offset: 0.050
+    # Was 0.050: that stamps each transform later than the data it holds, so
+    # TF lagged the real body by ~40-120 ms and the gait's yaw sway rotated
+    # every lidar scan by up to ~10 deg at the wrong moment (SLAM and local
+    # costmap jitter). The EKF output itself has no lag; consumers wait for TF.
+    transform_time_offset: 0.0
     two_d_mode: true
 
     #x     , y     , z,
@@ -13,10 +17,14 @@ footprint_to_odom_ekf:
     #ax    , ay    , az
 
     odom0: odom/raw
+    # Leg odometry gives vx, vy only. Its yaw rate was dropped: measured against
+    # ground truth while walking it correlates only 0.48 (error 43 deg/s RMS,
+    # larger than the signal), while the IMU's correlates 0.99. Fusing it made
+    # the EKF smooth harder and lag the body's yaw by ~60-80 ms
     odom0_config: [false, false, false,
                    false, false, false,
                    true,  true,  false,
-                   false, false, true,
+                   false, false, false,
                    false, false, false]
 
     imu0: imu/data

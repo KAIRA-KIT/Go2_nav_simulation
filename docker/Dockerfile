@@ -43,6 +43,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgl1-mesa-dri libegl1 libegl-mesa0 \
     && rm -rf /var/lib/apt/lists/*
 
+# SLAM and navigation: slam_toolbox for mapping, Nav2 for localization (AMCL)
+# and path following, pointcloud_to_laserscan to turn the Velodyne cloud into /scan
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-${ROS_DISTRO}-navigation2 \
+        ros-${ROS_DISTRO}-nav2-bringup \
+        ros-${ROS_DISTRO}-slam-toolbox \
+        ros-${ROS_DISTRO}-pointcloud-to-laserscan \
+    && rm -rf /var/lib/apt/lists/*
+
 # zsh as login shell so catmux/tmux panes use it
 RUN usermod -s /usr/bin/zsh ubuntu
 USER ubuntu

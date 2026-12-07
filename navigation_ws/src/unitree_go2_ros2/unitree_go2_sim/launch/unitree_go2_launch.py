@@ -14,7 +14,7 @@ from launch.actions import (
 )
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 
 
 def generate_launch_description():
@@ -58,7 +58,8 @@ def generate_launch_description():
     )
 
     declare_gui = DeclareLaunchArgument(
-        "gui", default_value="true", description="Use gui"
+        "gui", default_value="true",
+        description="Open the Gazebo window. With false, only the server runs; sensors still work",
     )
     declare_world_init_x = DeclareLaunchArgument("world_init_x", default_value="0.0")
     declare_world_init_y = DeclareLaunchArgument("world_init_y", default_value="0.0")
@@ -87,6 +88,12 @@ def generate_launch_description():
     )
     declare_disable_velodyne_lidar = DeclareLaunchArgument(
         "disable_velodyne_lidar", default_value="false", description="Leave out the Velodyne lidar"
+    )
+    declare_publish_map_odom_tf = DeclareLaunchArgument(
+        "publish_map_odom_tf",
+        default_value="true",
+        description="Publish an identity map -> odom transform. Set to false when SLAM or "
+                    "localization (slam_toolbox, AMCL) runs, since they publish map -> odom",
     )
 
     # Description nodes and parameters
@@ -182,8 +189,9 @@ def generate_launch_description():
         remappings=[("odometry/filtered", "odom")],
     )
 
-    # Go2 static frame connection (map -> odom)
+    # Placeholder map -> odom for running the sim without SLAM or localization
     map_to_odom_tf_node = Node(
+        condition=IfCondition(LaunchConfiguration("publish_map_odom_tf")),
         package='tf2_ros',
         name='map_to_odom_tf_node',
         executable='static_transform_publisher',
@@ -217,7 +225,11 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py')),
         launch_arguments={
-            'gz_args': [LaunchConfiguration('world'), ' -r']  # Add -r flag to start unpaused
+            # -r starts unpaused; -s runs the server only, without the GUI
+            'gz_args': [
+                LaunchConfiguration('world'), ' -r',
+                PythonExpression(["'' if '", LaunchConfiguration('gui'), "' == 'true' else ' -s'"]),
+            ]
         }.items(),
     )
     
@@ -359,6 +371,7 @@ def generate_launch_description():
             declare_disable_d455,
             declare_disable_lidar_l1,
             declare_disable_velodyne_lidar,
+            declare_publish_map_odom_tf,
 
             # Parameters
             SetParameter(name="use_sim_time", value=use_sim_time),

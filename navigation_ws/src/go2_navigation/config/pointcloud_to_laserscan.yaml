@@ -1,0 +1,22 @@
+# Slices the Velodyne VLP-16 cloud into a 360 deg /scan for slam_toolbox, AMCL
+# and the global costmap.
+#
+# The Velodyne sits ~0.34 m above the ground (base_link at the 0.225 m nominal
+# height + 0.118 m mount), with a +-15 deg vertical field of view. The slice is
+# taken in base_footprint, which follows the feet and stays level, so the body
+# pitching and rolling during the gait does not tilt the slice into the floor.
+pointcloud_to_laserscan:
+  ros__parameters:
+    target_frame: base_footprint
+    transform_tolerance: 0.05
+    # Above floor noise and small bumps, at most up to the top of the robot
+    min_height: 0.10
+    max_height: 0.60
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.0143   # 2*pi / 440 horizontal samples
+    scan_time: 0.1            # 10 Hz sensor
+    range_min: 0.5            # sensor minimum, also drops hits on the robot itself
+    range_max: 30.0
+    use_inf: true
+    inf_epsilon: 1.0

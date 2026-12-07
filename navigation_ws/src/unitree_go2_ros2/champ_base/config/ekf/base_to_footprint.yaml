@@ -3,7 +3,11 @@ base_to_footprint_ekf:
     frequency: 50.0
     publish_tf: true
     transform_timeout: 0.01
-    transform_time_offset: 0.045
+    # Was 0.045: that stamps each transform later than the data it holds, so
+    # TF lagged the real body by ~40-120 ms and the gait's yaw sway rotated
+    # every lidar scan by up to ~10 deg at the wrong moment (SLAM and local
+    # costmap jitter). The EKF output itself has no lag; consumers wait for TF.
+    transform_time_offset: 0.0
     two_d_mode: false
 
     #x     , y     , z,
