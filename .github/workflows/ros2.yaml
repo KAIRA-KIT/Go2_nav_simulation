@@ -15,7 +15,7 @@ jobs:
     #all run steps are executed inside the ROS 2 workspace of this repo
     defaults:
       run:
-        working-directory: ros2_ws
+        working-directory: navigation_ws
 
     steps:
       #downloads repository into workspace
